@@ -51,17 +51,46 @@ def load_sources(since):
     swiss = json.loads(fetch("https://data.snb.ch/api/cube/zirepo/data/json/en?fromDate=" + since))
     history = next(s["values"] for s in swiss["timeseries"] if s["metadata"]["key"].endswith("{H0}"))
     chf = {date.fromisoformat(r["date"]): float(r["value"]) for r in history if r["value"] is not None}
-    table = TableRows()
-    table.feed(fetch("https://www.bluegamma.io/compounded-rates/saron").decode())
+    # Prefer the dedicated overnight table (15 publication days).
+    # The compounded page only exposes ten days.
     closes = {}
-    for cells in table.rows:
-        if len(cells) == 6 and re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}", cells[0]):
+    for url, width in (
+        ("https://www.bluegamma.io/fixings/saron", 2),
+        ("https://www.bluegamma.io/compounded-rates/saron", 6),
+    ):
+        table = TableRows()
+        table.feed(fetch(url).decode())
+        for cells in table.rows:
+            if len(cells) != width:
+                continue
+            if not re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}", cells[0]):
+                continue
             day = datetime.strptime(cells[0], "%d %b %Y").date()
-            closes[day] = float("".join(cells[1].split()).rstrip("%"))
-    if not closes or not set(chf).intersection(closes):
+            raw = "".join(cells[1].split()).replace("−", "-")
+            if not raw.endswith("%"):
+                raise ValueError(f"Missing SARON percent unit on {day}")
+            rate = float(raw[:-1])
+            if not math.isfinite(rate) or abs(rate) >= 100:
+                raise ValueError(f"Invalid SARON close on {day}")
+            if day in closes and abs(closes[day] - rate) > 0.00001:
+                raise ValueError(f"Conflicting BlueGamma SARON close on {day}")
+            closes[day] = rate
+        overlap = sorted(chf.keys() & closes.keys())
+        if overlap:
+            break
+    print("SARON official range:", min(chf, default=None), max(chf, default=None),
+          "recent range:", min(closes, default=None), max(closes, default=None),
+          "overlap:", len(overlap))
+    if not overlap:
         raise ValueError("Recent SARON closes do not overlap the official history")
-    for day, rate in closes.items():
-        chf.setdefault(day, rate)
+    # Allow at most one last-place rounding difference (rates in percent).
+    for day in overlap:
+        if not math.isfinite(chf[day]) or abs(chf[day] - closes[day]) > 0.00001:
+            raise ValueError(f"SARON source mismatch on {day}: {chf[day]} vs {closes[day]}")
+    official_last = max(chf)
+    for day, rate in sorted(closes.items()):
+        if day > official_last:
+            chf[day] = rate
     eur = {}
     for period in ElementTree.fromstring(fetch(EUR_URL)).findall(".//{*}period"):
         entries = {r.get("name"): r.find("{*}intr").get("value") for r in period.findall(".//{*}rate")}
