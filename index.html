@@ -11,7 +11,7 @@
 <main><h1>Trade finance benchmarks</h1><p id="subtitle"></p>
 <div class="controls"><label>Benchmark tenor <select id="tenor"><option value="0">1 month</option><option value="1" selected>3 months</option><option value="2">6 months</option><option value="3">12 months</option></select></label>
 <label>Observations <select id="frequency"><option value="monthly">Monthly averages</option><option value="daily">Daily rates</option></select></label></div>
-<details id="rmb-source"><summary>SHIBOR (RMB / CNY) data</summary><p>Load a licensed SHIBOR JSON file locally. Nothing is uploaded. See the <a href="https://www.chinamoney.com.cn/english/bmkshb/">official CFETS fixing</a>.</p><label>SHIBOR data file <input id="shibor-file" type="file" accept=".json,application/json"></label> <span id="shibor-status" role="status"></span></details>
+<details id="rmb-source"><summary>SHIBOR (CNY) data</summary><p>Load a licensed SHIBOR JSON file locally. Nothing is uploaded. See the <a href="https://www.chinamoney.com.cn/english/bmkshb/">official CFETS fixing</a>.</p><label>SHIBOR data file <input id="shibor-file" type="file" accept=".json,application/json"></label> <span id="shibor-status" role="status"></span></details>
 <fieldset class="windows"><legend>Date range</legend><div class="presets"></div><div class="bounds" hidden><label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label></div></fieldset>
 <div class="legend" aria-label="Chart series"></div><div class="plot"><svg role="img" aria-label="Matched-tenor benchmark rates and spread"></svg><div class="tip" hidden></div></div>
 <label>Observation <input type="range" min="0" value="0"></label> <output id="month"></output><div class="detail" aria-live="polite"></div>
@@ -27,7 +27,7 @@ const series=[
  {label:'EURIBOR (EUR)',color:'#50a76a',unit:'%'},
  {label:'SOFR minus EURIBOR',color:'#e97d42',unit:' pp'},
  {label:'Compounded SARON (CHF)',color:'#7963a6',unit:'%'},
- {label:'SHIBOR (RMB / CNY)',color:'#b92759',unit:'%'}
+ {label:'SHIBOR (CNY)',color:'#b92759',unit:'%'}
 ];
 const dateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const monthFormat=new Intl.DateTimeFormat('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
