@@ -15,7 +15,7 @@ For permitted local use, convert a licensed CFETS XLSX export:
 ```sh
 python3 scripts/shibor.py licensed-export*.xlsx --output /some/private/path/shibor.json
 ```
-In the ATF page, expand **SHIBOR (RMB / CNY) data** and select that file.
+In the ATF page, expand **SHIBOR (CNY) data** and select that file.
 The browser reads the file locally without uploading it. The format is
 `[[date,1M,3M,6M,12M],…]`: ISO dates and annual percentage rates, not
 decimals or basis points. Chinese publication dates are used as supplied;
