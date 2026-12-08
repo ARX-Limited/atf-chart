@@ -45,6 +45,38 @@ class TableRows(HTMLParser):
             self.rows.append(self.row)
 
 
+def saron_chart_closes(html):
+    """Read the longer history rendered by the public overnight chart."""
+    chunks = re.findall(
+        r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)', html
+    )
+    payload = "".join(json.loads(chunk) for chunk in chunks)
+    decoder = json.JSONDecoder()
+    candidates = []
+    for match in re.finditer(r'\{"dates":', payload):
+        try:
+            chart, _ = decoder.raw_decode(payload, match.start())
+        except ValueError:
+            continue
+        series = chart.get("series")
+        if (isinstance(series, list) and len(series) == 1
+                and isinstance(series[0], dict) and series[0].get("name") == "SARON"):
+            candidates.append((chart["dates"], series[0].get("values")))
+    if len(candidates) != 1:
+        raise ValueError("Expected exactly one public SARON fixing chart")
+    dates, values = candidates[0]
+    if not (isinstance(dates, list) and isinstance(values, list) and dates
+            and len(dates) == len(values)):
+        raise ValueError("Invalid SARON chart lengths")
+    days = [date.fromisoformat(raw) for raw in dates]
+    if days != sorted(set(days)) or any(
+        type(rate) not in (float, int) or not math.isfinite(rate) or abs(rate) >= 100
+        for rate in values
+    ):
+        raise ValueError("Invalid SARON chart dates or rates")
+    return dict(zip(days, values))
+
+
 def load_sources(since):
     usd_json = json.loads(fetch("https://markets.newyorkfed.org/api/rates/secured/sofrai/search.json?startDate=" + since))
     usd = {date.fromisoformat(r["effectiveDate"]): float(r["index"]) for r in usd_json["refRates"]}
@@ -54,12 +86,16 @@ def load_sources(since):
     # Prefer the dedicated overnight table (15 publication days).
     # The compounded page only exposes ten days.
     closes = {}
+    overnight_html = None
     for url, width in (
         ("https://www.bluegamma.io/fixings/saron", 2),
         ("https://www.bluegamma.io/compounded-rates/saron", 6),
     ):
         table = TableRows()
-        table.feed(fetch(url).decode())
+        html = fetch(url).decode()
+        if width == 2:
+            overnight_html = html
+        table.feed(html)
         for cells in table.rows:
             if len(cells) != width:
                 continue
@@ -78,6 +114,16 @@ def load_sources(since):
         overlap = sorted(chf.keys() & closes.keys())
         if overlap:
             break
+    if not overlap and overnight_html is not None:
+        historical = saron_chart_closes(overnight_html)
+        table_overlap = historical.keys() & closes.keys()
+        if not table_overlap:
+            raise ValueError("Public SARON chart does not overlap the recent table")
+        for day in table_overlap:
+            if abs(historical[day] - closes[day]) > 0.00001:
+                raise ValueError(f"SARON chart/table mismatch on {day}")
+        closes = {**historical, **closes}
+        overlap = sorted(chf.keys() & closes.keys())
     print("SARON official range:", min(chf, default=None), max(chf, default=None),
           "recent range:", min(closes, default=None), max(closes, default=None),
           "overlap:", len(overlap))
@@ -149,3 +195,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
