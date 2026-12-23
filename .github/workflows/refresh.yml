@@ -21,6 +21,9 @@ jobs:
         run: echo "open=$(python3 scripts/business_day.py "$(TZ=America/Sao_Paulo date +%F)")" >> "$GITHUB_OUTPUT"
       - if: steps.calendar.outputs.open == 'true'
         run: python3 scripts/refresh.py
+        env:  # RateReader; without both, the public sources are read directly
+          RATES_URL: ${{ vars.RATES_URL }}
+          RATES_KEY: ${{ secrets.RATES_KEY }}
       - name: Publish updated observations
         if: steps.calendar.outputs.open == 'true'
         run: |
