@@ -2,6 +2,7 @@
 import calendar
 import json
 import math
+import os
 import re
 from bisect import bisect_right
 from datetime import date, datetime, timedelta
@@ -77,7 +78,27 @@ def saron_chart_closes(html):
     return dict(zip(days, values))
 
 
+def from_rate_reader(since, url, key):
+    """The same three series from RateReader, ARX's only collector of rates, which makes the checks below."""
+    names = ["SOFR.INDEX", "SARON.ON", *(f"EURIBOR.{t}M" for t in TENORS)]
+    # Never SHIBOR: this repository is public.
+    request = Request(f"{url.rstrip('/')}/rates/series?name={','.join(names)}&from={since}&to={date.today()}", headers={"X-Api-Key": key})
+    with urlopen(request, timeout=60) as response:
+        rows = json.load(response)["rates"]
+    series = {name: {} for name in names}
+    for row in rows:
+        series[row["series"]][date.fromisoformat(row["day"])] = float(row["value"])
+    missing = [name for name, days in series.items() if not days]
+    if missing:
+        raise ValueError(f"RateReader has no {', '.join(missing)}")
+    tenors = [series[f"EURIBOR.{t}M"] for t in TENORS]
+    eur = {day: [tenor[day] for tenor in tenors] for day in set.intersection(*map(set, tenors))}
+    return series["SOFR.INDEX"], series["SARON.ON"], eur
+
+
 def load_sources(since):
+    if os.environ.get("RATES_URL") and os.environ.get("RATES_KEY"):
+        return from_rate_reader(since, os.environ["RATES_URL"], os.environ["RATES_KEY"])
     usd_json = json.loads(fetch("https://markets.newyorkfed.org/api/rates/secured/sofrai/search.json?startDate=" + since))
     usd = {date.fromisoformat(r["effectiveDate"]): float(r["index"]) for r in usd_json["refRates"]}
     swiss = json.loads(fetch("https://data.snb.ch/api/cube/zirepo/data/json/en?fromDate=" + since))

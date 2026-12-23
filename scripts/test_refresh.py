@@ -1,4 +1,5 @@
 """Regression tests for SARON source validation without network access."""
+import io
 import json
 import unittest
 from datetime import date
@@ -52,6 +53,26 @@ class SaronSourceTests(unittest.TestCase):
             refresh.saron_chart_closes("<html></html>")
         with self.assertRaises(ValueError):
             refresh.saron_chart_closes(chart(["2026-11-13"], []))
+
+
+class RateReaderTests(unittest.TestCase):
+    def ask(self, rows):
+        answer = io.BytesIO(json.dumps({"rates": [{"series": s, "day": d, "value": v} for s, d, v in rows]}).encode())
+        with patch.dict("os.environ", {"RATES_URL": "https://rates/", "RATES_KEY": "k"}), \
+                patch.object(refresh, "urlopen", return_value=answer) as opened:
+            result = refresh.load_sources("2026-11-01")
+        self.assertNotIn("SHIBOR", opened.call_args.args[0].full_url)
+        return result
+
+    def test_same_shape_and_only_complete_euribor_days(self):
+        day, other = "2026-11-13", "2026-11-16"
+        rows = [("SOFR.INDEX", day, 1.25), ("SARON.ON", day, 0.04), ("EURIBOR.1M", other, 2)]
+        rows += [(f"EURIBOR.{t}M", day, t) for t in refresh.TENORS]
+        self.assertEqual(self.ask(rows), ({date(2026, 11, 13): 1.25}, {date(2026, 11, 13): 0.04}, {date(2026, 11, 13): [1, 3, 6, 12]}))
+
+    def test_a_missing_series_stops_the_refresh(self):
+        with self.assertRaisesRegex(ValueError, "SARON.ON"):
+            self.ask([("SOFR.INDEX", "2026-11-13", 1.25)])
 
 
 if __name__ == "__main__":
